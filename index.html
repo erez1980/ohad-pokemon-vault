@@ -3,7 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111a45">
+  <meta name="theme-color" content="#111a45" id="themeColor">
+  <meta name="color-scheme" content="light dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="הכספת של אוהד">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.svg">
   <meta name="description" content="הכספת של אוהד — חיפוש וגילוי קלפי Pokémon מכל העולם">
   <title>הכספת של אוהד | Pokémon Card Explorer</title>
   <link rel="preconnect" href="https://api.pokemontcg.io">
@@ -28,9 +36,13 @@
     <nav class="nav shell" aria-label="ניווט ראשי">
       <a class="brand" href="#" aria-label="הכספת של אוהד, דף הבית">
         <span class="brand-ball" aria-hidden="true"></span>
-        <span>OHAD'S <b>POKÉVAULT</b></span>
+        <span>הכספת <b>של אוהד</b></span>
       </a>
-      <button class="soundless-confetti" id="surpriseBtn" type="button" aria-label="הפתעה לאוהד">✨ הפתעה</button>
+      <div class="nav-actions">
+        <button class="nav-btn" id="installBtn" type="button" hidden aria-label="התקנת האפליקציה">📲 התקנה</button>
+        <button class="nav-btn" id="themeBtn" type="button" aria-label="מעבר למצב כהה" aria-pressed="false">🌙 מצב כהה</button>
+        <button class="soundless-confetti" id="surpriseBtn" type="button" aria-label="הפתעה לאוהד">✨ הפתעה</button>
+      </div>
     </nav>
 
     <div class="hero-content shell">
@@ -46,7 +58,7 @@
         <div class="energy-ring r1"></div><div class="energy-ring r2"></div>
         <div class="big-ball"><span></span></div>
         <span class="spark s1">✦</span><span class="spark s2">✦</span><span class="spark s3">✦</span>
-        <div class="level-chip"><b>LV. 11</b><small>OHAD BARAZANI</small></div>
+        <div class="level-chip"><b>דרגה 11</b><small>אוהד ברזני</small></div>
       </div>
     </div>
   </header>
@@ -80,12 +92,12 @@
             <label>נדירות
               <select id="rarityFilter">
                 <option value="">כל רמות הנדירות</option>
-                <option value="Common">Common</option><option value="Uncommon">Uncommon</option>
-                <option value="Rare">Rare</option><option value="Rare Holo">Rare Holo</option>
-                <option value="Rare Ultra">Rare Ultra</option><option value="Rare Secret">Rare Secret</option>
-                <option value="Illustration Rare">Illustration Rare</option>
-                <option value="Special Illustration Rare">Special Illustration Rare</option>
-                <option value="Hyper Rare">Hyper Rare</option>
+                <option value="Common">נפוץ</option><option value="Uncommon">לא נפוץ</option>
+                <option value="Rare">נדיר</option><option value="Rare Holo">נדיר הולוגרפי</option>
+                <option value="Rare Ultra">אולטרה נדיר</option><option value="Rare Secret">נדיר סודי</option>
+                <option value="Illustration Rare">איור נדיר</option>
+                <option value="Special Illustration Rare">איור מיוחד נדיר</option>
+                <option value="Hyper Rare">הייפר נדיר</option>
               </select>
             </label>
             <button class="reset-btn" id="resetBtn" type="button">איפוס</button>
@@ -97,6 +109,28 @@
           <button data-search="Pikachu">⚡ Pikachu</button><button data-search="Charizard">🔥 Charizard</button>
           <button data-search="Mewtwo">🔮 Mewtwo</button><button data-search="Eevee">⭐ Eevee</button>
           <button data-search="Lucario">🥊 Lucario</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="camera-zone shell" aria-labelledby="cameraTitle">
+      <div class="camera-card">
+        <div class="camera-copy">
+          <span class="kicker">זיהוי בעזרת המצלמה</span>
+          <h2 id="cameraTitle">צלמו קלף וחפשו אותו</h2>
+          <p>צלמו את הקלף ישר ובאור טוב. האתר קורא את השם בעזרת OCR ומחפש התאמה בקטלוג. הזיהוי הוא כלי עזר ועלול לטעות — תמיד אפשר לתקן ידנית.</p>
+          <label class="camera-button" for="cardPhoto">📷 צילום או בחירת תמונה</label>
+          <input class="sr-only" id="cardPhoto" type="file" accept="image/*" capture="environment">
+        </div>
+        <div class="camera-workspace" id="cameraWorkspace">
+          <div class="camera-placeholder" id="cameraPlaceholder" aria-hidden="true"><span>▣</span><b>התמונה תופיע כאן</b></div>
+          <img id="photoPreview" alt="תצוגה מקדימה של הקלף שצולם" hidden>
+          <div class="ocr-progress" id="ocrProgress" role="status" aria-live="polite">מוכנים לצילום</div>
+          <div class="camera-confirm" id="cameraConfirm" hidden>
+            <label for="recognizedName">זה השם שזוהה — אפשר לתקן:</label>
+            <div><input id="recognizedName" type="text" dir="ltr" autocomplete="off" placeholder="שם הפוקימון באנגלית"><button id="confirmRecognition" type="button">חיפוש בקטלוג</button></div>
+          </div>
+          <button class="photo-reset" id="photoReset" type="button" hidden>הסרת התמונה</button>
         </div>
       </div>
     </section>
@@ -117,10 +151,10 @@
     <section class="rarity-guide shell" aria-labelledby="guideTitle">
       <div class="guide-copy"><span class="kicker">מדריך למאמנים</span><h2 id="guideTitle">איך קוראים נדירות?</h2><p>הנדירות נקבעת לפי הסדרה והסימון של הקלף. צבע נוצץ לא תמיד אומר שהקלף יקר — מצב הקלף וביקוש משפיעים מאוד.</p></div>
       <div class="rarity-levels">
-        <article><i class="dot common"></i><b>Common</b><small>נפוץ</small></article>
-        <article><i class="diamond uncommon"></i><b>Uncommon</b><small>לא נפוץ</small></article>
-        <article><i class="star rare"></i><b>Rare</b><small>נדיר</small></article>
-        <article><i class="star ultra"></i><b>Ultra / Secret</b><small>נדיר במיוחד</small></article>
+        <article><i class="dot common"></i><b>נפוץ</b><small>הסימון הבסיסי</small></article>
+        <article><i class="diamond uncommon"></i><b>לא נפוץ</b><small>קשה יותר למצוא</small></article>
+        <article><i class="star rare"></i><b>נדיר</b><small>מסומן בדרך כלל בכוכב</small></article>
+        <article><i class="star ultra"></i><b>נדיר במיוחד</b><small>אולטרה, סודי או איור מיוחד</small></article>
       </div>
     </section>
   </main>
@@ -133,6 +167,7 @@
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" async crossorigin="anonymous"></script>
   <script src="script.js" defer></script>
 </body>
 </html>
