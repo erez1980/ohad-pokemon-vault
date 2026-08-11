@@ -30,6 +30,13 @@ const els = {
   confirmRecognition: document.querySelector('#confirmRecognition'),
   photoReset: document.querySelector('#photoReset'),
   themeColor: document.querySelector('#themeColor')
+  ,collectionBtn: document.querySelector('#collectionBtn'), wishlistBtn: document.querySelector('#wishlistBtn'),
+  collectionCount: document.querySelector('#collectionCount'), wishlistCount: document.querySelector('#wishlistCount'),
+  collectionDialog: document.querySelector('#collectionDialog'), wishlistDialog: document.querySelector('#wishlistDialog'),
+  collectionList: document.querySelector('#collectionList'), wishlistList: document.querySelector('#wishlistList'),
+  collectionSummary: document.querySelector('#collectionSummary'), candidateArea: document.querySelector('#candidateArea'),
+  candidateStrip: document.querySelector('#candidateStrip'), challengeCard: document.querySelector('#challengeCard'),
+  challengeScore: document.querySelector('#challengeScore')
 };
 
 const hebrewNames = {
@@ -63,6 +70,12 @@ function rarityHebrew(rarity) {
 }
 
 let state = { page: 1, total: 0, cards: [], loading: false, controller: null, lastFocus: null };
+
+const STORAGE = { collection: 'ohad-collection-v1', wishlist: 'ohad-wishlist-v1', challenge: 'ohad-daily-challenge-v1' };
+const safeRead = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+let collection = safeRead(STORAGE.collection, []);
+let wishlist = safeRead(STORAGE.wishlist, []);
+const persist = () => { localStorage.setItem(STORAGE.collection, JSON.stringify(collection)); localStorage.setItem(STORAGE.wishlist, JSON.stringify(wishlist)); };
 
 const escapeHtml = (value = '') => String(value).replace(/[&<>'"]/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
@@ -104,6 +117,42 @@ function getMarket(card) {
 function money(market) {
   if (!market) return 'לא זמין';
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: market.currency, maximumFractionDigits: 2 }).format(market.amount);
+}
+
+function compactCard(card) {
+  const market = getMarket(card);
+  return { id: card.id, name: card.name, image: card.images?.small || card.images?.large || '', set: card.set?.name || 'סדרה לא ידועה', number: card.number || '—', rarity: card.rarity || '', price: market?.amount || null, currency: market?.currency || '', condition: 'טוב', quantity: 1 };
+}
+function findSaved(list, id) { return list.find(item => item.id === id); }
+function updateSavedUI() {
+  els.collectionCount.textContent = collection.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+  els.wishlistCount.textContent = wishlist.length;
+  renderCollection(); renderWishlist();
+}
+function addToCollection(card) {
+  const existing = findSaved(collection, card.id);
+  if (existing) existing.quantity += 1;
+  else collection.push(compactCard(card));
+  persist(); updateSavedUI(); showToast(existing ? 'נוספה עוד עותק לאוסף 🎒' : 'הקלף נוסף לאוסף! 🎒');
+}
+function toggleWishlist(card) {
+  const index = wishlist.findIndex(item => item.id === card.id);
+  if (index >= 0) { wishlist.splice(index, 1); showToast('הוסר מרשימת המשאלות'); }
+  else { wishlist.push({ ...compactCard(card), target: '', targetCurrency: getMarket(card)?.currency || 'USD' }); showToast('נוסף לרשימת המשאלות ⭐'); }
+  persist(); updateSavedUI();
+}
+function renderCollection() {
+  if (!els.collectionList) return;
+  const total = collection.reduce((sum, item) => sum + item.quantity, 0);
+  els.collectionSummary.textContent = total ? `${total} קלפים ב־${collection.length} סוגים שונים, נשמרים במכשיר הזה.` : 'עוד אין קלפים באוסף — פתחו קלף והוסיפו אותו.';
+  els.collectionList.innerHTML = collection.length ? collection.map(item => `<article class="saved-card"><img src="${escapeHtml(item.image)}" alt=""><div><b dir="ltr">${escapeHtml(item.name)}</b><small>${escapeHtml(item.set)} · ${escapeHtml(rarityHebrew(item.rarity))}</small><label>מצב <select data-collection-condition="${escapeHtml(item.id)}"><option ${item.condition === 'חדש' ? 'selected' : ''}>חדש</option><option ${item.condition === 'טוב' ? 'selected' : ''}>טוב</option><option ${item.condition === 'משומש' ? 'selected' : ''}>משומש</option></select></label></div><div class="quantity-controls"><button data-collection-change="${escapeHtml(item.id)}" data-delta="-1" aria-label="הסרת עותק">−</button><b>${item.quantity}</b><button data-collection-change="${escapeHtml(item.id)}" data-delta="1" aria-label="הוספת עותק">+</button></div></article>`).join('') : '<p class="empty-saved">התחילו לחפש והוסיפו את הקלף הראשון שלכם.</p>';
+}
+function renderWishlist() {
+  if (!els.wishlistList) return;
+  els.wishlistList.innerHTML = wishlist.length ? wishlist.map(item => {
+    const target = Number(item.target); const reached = target > 0 && item.price && item.currency === item.targetCurrency && item.price <= target;
+    return `<article class="saved-card wish-card ${reached ? 'target-hit' : ''}"><img src="${escapeHtml(item.image)}" alt=""><div><b dir="ltr">${escapeHtml(item.name)}</b><small>${escapeHtml(item.set)} · מחיר קטלוג: ${item.price ? money({ amount: item.price, currency: item.currency }) : 'לא זמין'}</small><label>יעד מחיר <span class="target-input"><input data-wishlist-target="${escapeHtml(item.id)}" type="number" min="0" step="0.01" inputmode="decimal" value="${escapeHtml(item.target)}" aria-label="מחיר יעד עבור ${escapeHtml(item.name)}"><select data-wishlist-currency="${escapeHtml(item.id)}"><option value="USD" ${item.targetCurrency === 'USD' ? 'selected' : ''}>USD</option><option value="EUR" ${item.targetCurrency === 'EUR' ? 'selected' : ''}>EUR</option></select></span></label>${reached ? '<strong class="target-message">🎯 המחיר הנוכחי שווה או נמוך מהיעד שלך</strong>' : ''}</div><button class="remove-saved" data-wishlist-remove="${escapeHtml(item.id)}" aria-label="הסרה מרשימת המשאלות">×</button></article>`;
+  }).join('') : '<p class="empty-saved">אין משאלות עדיין. הוסיפו קלף מחלון הפרטים.</p>';
 }
 
 function rarityClass(rarity = '') {
@@ -203,6 +252,8 @@ async function search(append = false) {
 
 function modalTemplate(card) {
   const market = getMarket(card);
+  const saved = Boolean(findSaved(collection, card.id));
+  const wished = Boolean(findSaved(wishlist, card.id));
   const attacks = (card.attacks || []).map(attack => `
     <div class="attack"><b><span>${escapeHtml(attack.name)}</span><span>${escapeHtml(attack.damage || '—')}</span></b>
     ${attack.text ? `<p>${escapeHtml(attack.text)}</p>` : ''}</div>`).join('');
@@ -224,6 +275,7 @@ function modalTemplate(card) {
         <div class="price-box">${market ? `<strong>≈ ${money(market)}</strong><small>הערכת נתוני שוק מ־${escapeHtml(market.source)}. המחיר בפועל תלוי במצב הקלף, גרסה, דירוג וביקוש.</small>` : '<strong>לא זמין כרגע</strong><small>לכרטיס הזה לא התקבלו נתוני שוק מה־API.</small>'}</div>
         ${marketLink}
       </section>
+      <div class="save-actions"><button class="save-btn collection-save" data-add-collection="${escapeHtml(card.id)}" type="button">${saved ? '🎒 הוסיפו עוד עותק לאוסף' : '🎒 הוסיפו לאוסף שלי'}</button><button class="save-btn wish-save" data-toggle-wishlist="${escapeHtml(card.id)}" type="button">${wished ? '★ הסירו ממשאלות' : '☆ הוסיפו לרשימת משאלות'}</button></div>
     </div>
   </div>`;
 }
@@ -233,9 +285,30 @@ function openCard(id) {
   if (!card) return;
   state.lastFocus = document.activeElement;
   els.modalContent.innerHTML = modalTemplate(card);
+  els.modalContent.querySelector('[data-add-collection]')?.addEventListener('click', () => addToCollection(card));
+  els.modalContent.querySelector('[data-toggle-wishlist]')?.addEventListener('click', event => { toggleWishlist(card); event.currentTarget.textContent = findSaved(wishlist, card.id) ? '★ הסירו ממשאלות' : '☆ הוסיפו לרשימת משאלות'; });
   if (typeof els.modal.showModal === 'function') els.modal.showModal();
   else els.modal.setAttribute('open', '');
   els.modalClose.focus();
+}
+
+async function showCandidates(rawName) {
+  const name = normalizedSearch(rawName).replace(/["*:\\]/g, '').slice(0, 48);
+  if (!name) return;
+  els.candidateArea.hidden = false;
+  els.candidateStrip.innerHTML = '<p class="candidate-loading">מחפשים התאמות אפשריות…</p>';
+  try {
+    const query = new URLSearchParams({ q: `name:"${name}"`, pageSize: '8', orderBy: '-set.releaseDate' });
+    const response = await fetchWithRetry(`${API_URL}?${query}`, { headers: { Accept: 'application/json' } });
+    if (!response.ok) throw new Error('candidate request failed');
+    const payload = await response.json();
+    const candidates = Array.isArray(payload.data) ? payload.data : [];
+    if (!candidates.length) { els.candidateStrip.innerHTML = '<p class="candidate-loading">לא נמצאו התאמות בטוחות. נסו לתקן את השם ולחפש שוב.</p>'; return; }
+    candidates.forEach(card => { if (!state.cards.some(item => item.id === card.id)) state.cards.push(card); });
+    els.candidateStrip.innerHTML = candidates.map(card => `<button class="candidate-card" type="button" data-candidate-id="${escapeHtml(card.id)}"><img src="${escapeHtml(card.images?.small || '')}" alt="קלף ${escapeHtml(card.name)}"><span dir="ltr">${escapeHtml(card.name)}</span><small>${escapeHtml(card.set?.name || '')}</small><em>${escapeHtml(rarityHebrew(card.rarity))}</em><b>זה הקלף שלי</b></button>`).join('');
+  } catch (error) {
+    els.candidateStrip.innerHTML = '<p class="candidate-loading">לא הצלחנו להביא התאמות כרגע. אפשר לחפש ידנית למעלה.</p>';
+  }
 }
 
 function closeModal() {
@@ -328,14 +401,39 @@ async function recognizePhoto(file) {
     els.recognizedName.value = name;
     els.ocrProgress.textContent = `זוהה כנראה: ${name}. מציגים התאמות — בדקו ותקנו אם צריך.`;
     els.input.value = name;
-    await search(false);
-    document.querySelector('#results').scrollIntoView({ behavior: 'smooth' });
+    await Promise.all([search(false), showCandidates(name)]);
   } catch (error) {
     console.warn('זיהוי התמונה נכשל', error);
     els.ocrProgress.textContent = 'לא הצלחנו לקרוא את התמונה. נסו צילום ברור יותר או הקלידו שם ידנית.';
     els.cameraConfirm.hidden = false;
     els.recognizedName.focus();
   }
+}
+
+const dailyTrivia = [
+  { question: 'איזה סוג הוא Pikachu?', answers: ['חשמל', 'מים', 'אש', 'עשב'], correct: 0, fact: 'Pikachu הוא פוקימון מסוג חשמל.' },
+  { question: 'כמה HP יש ל־Bulbasaur הבסיסי במשחקי Pokémon הראשונים?', answers: ['45', '35', '55', '25'], correct: 0, fact: 'במשחקים הראשונים ל־Bulbasaur היו 45 HP בסיסיים.' },
+  { question: 'איזה סוג הוא Charizard בדרך כלל במשחקי Pokémon?', answers: ['אש ומעופף', 'אש ומים', 'דרקון וחשמל', 'עשב ורעל'], correct: 0, fact: 'Charizard הוא אש ומעופף במשחקי הליבה; בקלפי TCG סוגו עשוי להשתנות.' },
+  { question: 'מה מתפתח מ־Eevee?', answers: ['כמה התפתחויות שונות', 'רק Vaporeon', 'רק Pikachu', 'הוא לא מתפתח'], correct: 0, fact: 'ל־Eevee יש כמה התפתחויות שונות, כל אחת מסוג אחר.' },
+  { question: 'איזו אבן עוזרת בדרך כלל ל־Pikachu להתפתח ל־Raichu?', answers: ['אבן רעם', 'אבן מים', 'אבן אש', 'אבן ירח'], correct: 0, fact: 'אבן רעם משמשת בדרך כלל להתפתחות של Pikachu ל־Raichu.' }
+];
+function localDateKey() { return new Date().toLocaleDateString('en-CA', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }); }
+function hashText(text) { return [...text].reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7); }
+function renderChallenge() {
+  const day = localDateKey(); const index = hashText(day) % dailyTrivia.length; const trivia = dailyTrivia[index];
+  let progress = safeRead(STORAGE.challenge, { points: 0, streak: 0, lastDay: '', answered: {} });
+  progress.answered ||= {};
+  const answer = progress.answered[day];
+  els.challengeScore.textContent = `⭐ ${progress.points || 0} נקודות · 🔥 רצף ${progress.streak || 0}`;
+  els.challengeCard.innerHTML = `<p class="challenge-date">האתגר של ${new Intl.DateTimeFormat('he-IL', { dateStyle: 'long' }).format(new Date())}</p><h3>${trivia.question}</h3><div class="challenge-options">${trivia.answers.map((item, i) => `<button type="button" data-challenge-answer="${i}" ${answer !== undefined ? 'disabled' : ''}>${escapeHtml(item)}</button>`).join('')}</div><p class="challenge-feedback" id="challengeFeedback">${answer !== undefined ? (answer === trivia.correct ? `✅ מעולה! ${trivia.fact}` : `❌ לא הפעם. ${trivia.fact}`) : 'תשובה נכונה שווה נקודה אחת. חוזרים מחר לאתגר חדש!'}</p>`;
+  els.challengeCard.querySelectorAll('[data-challenge-answer]').forEach(button => button.addEventListener('click', () => {
+    const choice = Number(button.dataset.challengeAnswer); const correct = choice === trivia.correct;
+    progress = safeRead(STORAGE.challenge, { points: 0, streak: 0, lastDay: '', answered: {} }); progress.answered ||= {};
+    if (progress.answered[day] !== undefined) return;
+    progress.points = (progress.points || 0) + (correct ? 1 : 0);
+    progress.streak = correct ? (progress.lastDay === day ? progress.streak : (progress.streak || 0) + 1) : 0;
+    progress.lastDay = day; progress.answered[day] = choice; localStorage.setItem(STORAGE.challenge, JSON.stringify(progress)); renderChallenge();
+  }));
 }
 
 let installPrompt = null;
@@ -347,6 +445,8 @@ window.addEventListener('beforeinstallprompt', event => {
 window.addEventListener('appinstalled', () => { els.install.hidden = true; installPrompt = null; showToast('האפליקציה הותקנה בהצלחה! ⚡'); });
 
 initializeTheme();
+updateSavedUI();
+renderChallenge();
 els.theme.addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   localStorage.setItem('ohad-theme', next);
@@ -376,6 +476,7 @@ els.confirmRecognition.addEventListener('click', () => {
   els.input.value = name;
   els.ocrProgress.textContent = `מחפשים התאמות עבור ${name}…`;
   search(false);
+  showCandidates(name);
   document.querySelector('#results').scrollIntoView({ behavior: 'smooth' });
 });
 els.recognizedName.addEventListener('keydown', event => { if (event.key === 'Enter') els.confirmRecognition.click(); });
@@ -388,8 +489,26 @@ els.rarity.addEventListener('change', () => search(false));
 els.reset.addEventListener('click', () => { els.form.reset(); search(false); });
 els.loadMore.addEventListener('click', () => { state.page += 1; search(true); });
 els.grid.addEventListener('click', event => { const card = event.target.closest('[data-card-id]'); if (card) openCard(card.dataset.cardId); });
+els.candidateStrip.addEventListener('click', event => { const button = event.target.closest('[data-candidate-id]'); if (!button) return; openCard(button.dataset.candidateId); });
 els.modalClose.addEventListener('click', closeModal);
 els.modal.addEventListener('click', event => { if (event.target === els.modal) closeModal(); });
+function openPanel(dialog) { dialog.showModal(); }
+els.collectionBtn.addEventListener('click', () => openPanel(els.collectionDialog));
+els.wishlistBtn.addEventListener('click', () => openPanel(els.wishlistDialog));
+document.querySelectorAll('[data-close-dialog]').forEach(button => button.addEventListener('click', () => document.querySelector(`#${button.dataset.closeDialog}`).close()));
+[els.collectionDialog, els.wishlistDialog].forEach(dialog => dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); }));
+els.collectionList.addEventListener('click', event => {
+  const button = event.target.closest('[data-collection-change]'); if (!button) return;
+  const index = collection.findIndex(item => item.id === button.dataset.collectionChange); if (index < 0) return;
+  collection[index].quantity += Number(button.dataset.delta); if (collection[index].quantity <= 0) collection.splice(index, 1);
+  persist(); updateSavedUI();
+});
+els.collectionList.addEventListener('change', event => { const select = event.target.closest('[data-collection-condition]'); if (!select) return; const item = findSaved(collection, select.dataset.collectionCondition); if (item) { item.condition = select.value; persist(); updateSavedUI(); } });
+els.wishlistList.addEventListener('change', event => {
+  const input = event.target.closest('[data-wishlist-target]'); const currency = event.target.closest('[data-wishlist-currency]'); const id = (input || currency)?.dataset.wishlistTarget || (input || currency)?.dataset.wishlistCurrency; const item = findSaved(wishlist, id); if (!item) return;
+  if (input) item.target = input.value; if (currency) item.targetCurrency = currency.value; persist(); updateSavedUI();
+});
+els.wishlistList.addEventListener('click', event => { const button = event.target.closest('[data-wishlist-remove]'); if (!button) return; wishlist = wishlist.filter(item => item.id !== button.dataset.wishlistRemove); persist(); updateSavedUI(); });
 els.surprise.addEventListener('click', surprise);
 document.querySelectorAll('[data-search]').forEach(button => button.addEventListener('click', () => { els.input.value = button.dataset.search; search(false); document.querySelector('#results').scrollIntoView({ behavior: 'smooth' }); }));
 

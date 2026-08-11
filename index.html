@@ -39,6 +39,8 @@
         <span>הכספת <b>של אוהד</b></span>
       </a>
       <div class="nav-actions">
+        <button class="nav-btn" id="collectionBtn" type="button" aria-haspopup="dialog">🎒 האוסף <b id="collectionCount">0</b></button>
+        <button class="nav-btn" id="wishlistBtn" type="button" aria-haspopup="dialog">⭐ משאלות <b id="wishlistCount">0</b></button>
         <button class="nav-btn" id="installBtn" type="button" hidden aria-label="התקנת האפליקציה">📲 התקנה</button>
         <button class="nav-btn" id="themeBtn" type="button" aria-label="מעבר למצב כהה" aria-pressed="false">🌙 מצב כהה</button>
         <button class="soundless-confetti" id="surpriseBtn" type="button" aria-label="הפתעה לאוהד">✨ הפתעה</button>
@@ -130,6 +132,11 @@
             <label for="recognizedName">זה השם שזוהה — אפשר לתקן:</label>
             <div><input id="recognizedName" type="text" dir="ltr" autocomplete="off" placeholder="שם הפוקימון באנגלית"><button id="confirmRecognition" type="button">חיפוש בקטלוג</button></div>
           </div>
+          <div class="candidate-area" id="candidateArea" hidden aria-live="polite">
+            <h3>איזו מההתאמות היא הקלף שלך?</h3>
+            <p>בחרו קלף כדי לפתוח את כל הפרטים ולהוסיף אותו לאוסף.</p>
+            <div class="candidate-strip" id="candidateStrip"></div>
+          </div>
           <button class="photo-reset" id="photoReset" type="button" hidden>הסרת התמונה</button>
         </div>
       </div>
@@ -157,6 +164,11 @@
         <article><i class="star ultra"></i><b>נדיר במיוחד</b><small>אולטרה, סודי או איור מיוחד</small></article>
       </div>
     </section>
+
+    <section class="challenge shell" aria-labelledby="challengeTitle">
+      <div class="challenge-head"><div><span class="kicker">משימה יומית</span><h2 id="challengeTitle">אתגר המאמן היומי</h2></div><p id="challengeScore" aria-live="polite"></p></div>
+      <div id="challengeCard" class="challenge-card"></div>
+    </section>
   </main>
 
   <footer><div class="shell"><span class="brand-ball small" aria-hidden="true"></span><p>נבנה במיוחד בשביל <b>אוהד ברזני</b> 💛<br><small>מידע ומחירים מגיעים מ־Pokémon TCG API. הערכות שוק אינן הצעת קנייה או מכירה.</small></p></div></footer>
@@ -164,6 +176,17 @@
   <dialog class="card-modal" id="cardModal" aria-labelledby="modalTitle">
     <button class="modal-close" id="modalClose" type="button" aria-label="סגירת חלון">×</button>
     <div id="modalContent"></div>
+  </dialog>
+
+  <dialog class="side-dialog" id="collectionDialog" aria-labelledby="collectionDialogTitle">
+    <button class="modal-close" data-close-dialog="collectionDialog" type="button" aria-label="סגירת האוסף">×</button>
+    <div class="panel-head"><span class="kicker">הקלפים של אוהד</span><h2 id="collectionDialogTitle">🎒 האוסף שלי</h2><p id="collectionSummary"></p></div>
+    <div id="collectionList" class="saved-list"></div>
+  </dialog>
+  <dialog class="side-dialog" id="wishlistDialog" aria-labelledby="wishlistDialogTitle">
+    <button class="modal-close" data-close-dialog="wishlistDialog" type="button" aria-label="סגירת רשימת המשאלות">×</button>
+    <div class="panel-head"><span class="kicker">מעקב אישי במכשיר</span><h2 id="wishlistDialogTitle">⭐ רשימת משאלות</h2><p>היעד נשמר רק בטלפון הזה. האתר לא שולח התראות או הודעות קנייה.</p></div>
+    <div id="wishlistList" class="saved-list"></div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
