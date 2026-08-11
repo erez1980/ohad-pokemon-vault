@@ -513,6 +513,6 @@ els.surprise.addEventListener('click', surprise);
 document.querySelectorAll('[data-search]').forEach(button => button.addEventListener('click', () => { els.input.value = button.dataset.search; search(false); document.querySelector('#results').scrollIntoView({ behavior: 'smooth' }); }));
 
 window.addEventListener('load', () => {
-  setTimeout(() => document.querySelector('#splash')?.classList.add('hide'), 1450);
+  setTimeout(() => document.querySelector('#splash')?.classList.add('hide'), 2850);
   search(false);
 });
