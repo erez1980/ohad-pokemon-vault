@@ -121,7 +121,7 @@ function money(market) {
 
 function compactCard(card) {
   const market = getMarket(card);
-  return { id: card.id, name: card.name, image: card.images?.small || card.images?.large || '', set: card.set?.name || 'סדרה לא ידועה', number: card.number || '—', rarity: card.rarity || '', price: market?.amount || null, currency: market?.currency || '', condition: 'טוב', quantity: 1 };
+  return { id: card.id, name: card.name, image: card.images?.small || card.images?.large || '', set: card.set?.name || 'סדרה לא ידועה', number: card.number || '—', rarity: card.rarity || '', price: market?.amount || null, currency: market?.currency || '', condition: 'טוב', quantity: 1, dex: Array.isArray(card.nationalPokedexNumbers) ? card.nationalPokedexNumbers : [] };
 }
 function findSaved(list, id) { return list.find(item => item.id === id); }
 function updateSavedUI() {
@@ -131,7 +131,7 @@ function updateSavedUI() {
 }
 function addToCollection(card) {
   const existing = findSaved(collection, card.id);
-  if (existing) existing.quantity += 1;
+  if (existing) { existing.quantity += 1; if (!existing.dex?.length && card.nationalPokedexNumbers) existing.dex = card.nationalPokedexNumbers; }
   else collection.push(compactCard(card));
   persist(); updateSavedUI(); showToast(existing ? 'נוספה עוד עותק לאוסף 🎒' : 'הקלף נוסף לאוסף! 🎒');
 }
@@ -145,7 +145,96 @@ function renderCollection() {
   if (!els.collectionList) return;
   const total = collection.reduce((sum, item) => sum + item.quantity, 0);
   els.collectionSummary.textContent = total ? `${total} קלפים ב־${collection.length} סוגים שונים, נשמרים במכשיר הזה.` : 'עוד אין קלפים באוסף — פתחו קלף והוסיפו אותו.';
-  els.collectionList.innerHTML = collection.length ? collection.map(item => `<article class="saved-card"><img src="${escapeHtml(item.image)}" alt=""><div><b dir="ltr">${escapeHtml(item.name)}</b><small>${escapeHtml(item.set)} · ${escapeHtml(rarityHebrew(item.rarity))}</small><label>מצב <select data-collection-condition="${escapeHtml(item.id)}"><option ${item.condition === 'חדש' ? 'selected' : ''}>חדש</option><option ${item.condition === 'טוב' ? 'selected' : ''}>טוב</option><option ${item.condition === 'משומש' ? 'selected' : ''}>משומש</option></select></label></div><div class="quantity-controls"><button data-collection-change="${escapeHtml(item.id)}" data-delta="-1" aria-label="הסרת עותק">−</button><b>${item.quantity}</b><button data-collection-change="${escapeHtml(item.id)}" data-delta="1" aria-label="הוספת עותק">+</button></div></article>`).join('') : '<p class="empty-saved">התחילו לחפש והוסיפו את הקלף הראשון שלכם.</p>';
+  els.collectionList.innerHTML = collection.length ? collection.map(item => `<article class="saved-card"><img src="${escapeHtml(item.image)}" alt=""><div><b dir="ltr">${escapeHtml(item.name)}</b><small>${escapeHtml(item.set)} · ${escapeHtml(rarityHebrew(item.rarity))}</small><label>מצב <select data-collection-condition="${escapeHtml(item.id)}"><option ${item.condition === 'חדש' ? 'selected' : ''}>חדש</option><option ${item.condition === 'טוב' ? 'selected' : ''}>טוב</option><option ${item.condition === 'משומש' ? 'selected' : ''}>משומש</option></select></label></div><div class="quantity-controls"><button data-collection-change="${escapeHtml(item.id)}" data-delta="-1" aria-label="הסרת עותק">−</button><b>${item.quantity}</b><button data-collection-change="${escapeHtml(item.id)}" data-delta="1" aria-label="הוספת עותק">+</button></div>${goSectionTemplate(item)}</article>`).join('') : '<p class="empty-saved">התחילו לחפש והוסיפו את הקלף הראשון שלכם.</p>';
+  collection.filter(item => goOpen.has(item.id)).forEach(item => refreshGoPanel(item));
+}
+
+/* ---------- Pokémon GO: CP & IV per collection item ---------- */
+const GO_STATS = [['atk', 'התקפה'], ['def', 'הגנה'], ['sta', 'HP']];
+const goOpen = new Set();
+function getGo(item) {
+  const go = item.go && typeof item.go === 'object' ? item.go : {};
+  if (!item.go) { const guess = window.PogoCalc?.guessSpecies(item.name, item.dex); go.species = guess?.key || null; }
+  go.level = PogoCalc.clampLevel(go.level ?? 20);
+  for (const [stat] of GO_STATS) go[stat] = PogoCalc.clampIv(go[stat] ?? 0);
+  const cp = Number(go.cp); go.cp = go.cp === null || go.cp === '' || !Number.isFinite(cp) ? null : Math.round(cp);
+  item.go = go;
+  return go;
+}
+function goMax(go) { return PogoCalc.calcCP(PogoCalc.getSpecies(go.species), go, go.level); }
+function goSummary(item) {
+  if (!item.go) return 'הוסיפו CP ו־IV';
+  const go = getGo(item);
+  return `${go.cp ? `CP ${go.cp} · ` : ''}IV ${PogoCalc.ivPercent(go)}% · רמה ${go.level}`;
+}
+function goSectionTemplate(item) {
+  if (!window.PogoCalc) return '';
+  const id = escapeHtml(item.id);
+  const open = goOpen.has(item.id);
+  return `<div class="go-section"><button class="go-toggle" type="button" data-go-toggle="${id}" aria-expanded="${open}"><span>📊 Pokémon GO</span><small data-go-summary>${escapeHtml(goSummary(item))}</small></button>${open ? goPanelTemplate(item) : ''}</div>`;
+}
+function goPanelTemplate(item) {
+  const go = getGo(item); const id = escapeHtml(item.id); const sp = PogoCalc.getSpecies(go.species);
+  const levelOptions = PogoCalc.levels.map(level => `<option value="${level}" ${level === go.level ? 'selected' : ''}>${level}</option>`).join('');
+  const bars = GO_STATS.map(([stat, label]) => `<div class="iv-row"><span class="iv-name">${label}</span><button class="iv-step" type="button" data-go-step="${id}" data-stat="${stat}" data-delta="1" aria-label="הוספת ${label}">+</button><div class="iv-bar" dir="ltr" role="slider" tabindex="0" data-go-iv="${id}" data-stat="${stat}" aria-label="IV ${label}" aria-valuemin="0" aria-valuemax="15" aria-valuenow="${go[stat]}"><i></i><span class="iv-ticks"></span></div><button class="iv-step" type="button" data-go-step="${id}" data-stat="${stat}" data-delta="-1" aria-label="הורדת ${label}">−</button><b class="iv-num" data-iv-num="${stat}">${go[stat]}</b></div>`).join('');
+  return `<div class="go-panel" data-go-panel="${id}">
+    <label class="go-field">פוקימון <input type="text" list="goSpeciesList" dir="ltr" autocomplete="off" data-go-species="${id}" value="${escapeHtml(sp?.label || '')}" placeholder="בחרו פוקימון"></label>
+    <label class="go-field">רמה (Level) <select data-go-level="${id}">${levelOptions}</select></label>
+    <div class="iv-block"><div class="iv-head">IV <span>הקישו על הפס כדי לשנות (0 עד 15)</span></div>${bars}<p class="iv-summary" data-go-appraisal></p></div>
+    <label class="go-field go-cp">CP <input type="number" inputmode="numeric" min="10" step="1" data-go-cp="${id}" value="${go.cp ?? ''}" placeholder="למשל 1500"></label>
+    <p class="go-max" data-go-max></p>
+    <p class="go-warning" data-go-warning role="alert" hidden></p>
+  </div>`;
+}
+function goPanelFor(id) { return [...els.collectionList.querySelectorAll('[data-go-panel]')].find(panel => panel.dataset.goPanel === id); }
+function goWarn(panel, message) { const box = panel.querySelector('[data-go-warning]'); box.textContent = message || ''; box.hidden = !message; }
+/** Keeps CP at or below the real maximum. Returns a Hebrew message when it had to clamp. */
+function goClamp(go, sp) {
+  const max = goMax(go);
+  if (max === null || go.cp === null || go.cp <= max) return '';
+  const old = go.cp; go.cp = max;
+  return `${old} CP זה יותר מדי! ל־${sp.label} ברמה ${go.level} עם IV ${go.atk}/${go.def}/${go.sta} המקסימום הוא ${max} CP, אז עדכנו ל־${max}.`;
+}
+function refreshGoPanel(item, message) {
+  const panel = goPanelFor(item.id); if (!panel) return;
+  const go = getGo(item); const sp = PogoCalc.getSpecies(go.species); const max = goMax(go);
+  for (const [stat] of GO_STATS) {
+    const bar = panel.querySelector(`.iv-bar[data-stat="${stat}"]`);
+    bar.style.setProperty('--fill', `${go[stat] / 15 * 100}%`); bar.classList.toggle('full', go[stat] === 15); bar.setAttribute('aria-valuenow', go[stat]);
+    panel.querySelector(`[data-iv-num="${stat}"]`).textContent = go[stat];
+  }
+  const appraisal = PogoCalc.appraisal(go);
+  panel.querySelector('[data-go-appraisal]').innerHTML = `<b>${PogoCalc.ivPercent(go)}%</b> <span class="iv-stars ${appraisal.stars === 4 ? 'perfect' : ''}" aria-label="${appraisal.stars} כוכבים">${'★'.repeat(Math.min(appraisal.stars, 3))}${'☆'.repeat(3 - Math.min(appraisal.stars, 3))}</span> ${appraisal.text} · ${go.atk}/${go.def}/${go.sta}`;
+  const cpInput = panel.querySelector('[data-go-cp]');
+  const maxBox = panel.querySelector('[data-go-max]');
+  if (max === null) {
+    cpInput.removeAttribute('max');
+    maxBox.textContent = 'לא זיהינו איזה פוקימון זה. בחרו פוקימון מהרשימה כדי לחשב את ה־CP המקסימלי.';
+  } else {
+    cpInput.max = max;
+    maxBox.innerHTML = `CP מקסימלי ל־<span class="go-name" dir="ltr">${escapeHtml(sp.label)}</span> ברמה ${go.level} עם ה־IV האלה: <strong>${max}</strong> <button type="button" class="go-fill" data-go-fill="${escapeHtml(item.id)}">קבעו ל־${max}</button>`;
+  }
+  if (String(cpInput.value) !== String(go.cp ?? '') && document.activeElement !== cpInput) cpInput.value = go.cp ?? '';
+  if (message !== undefined) goWarn(panel, message);
+  const summary = panel.parentElement.querySelector('[data-go-summary]'); if (summary) summary.textContent = goSummary(item);
+}
+function goUpdate(id, change) {
+  const item = findSaved(collection, id); if (!item) return;
+  const go = getGo(item); change(go);
+  const message = goClamp(go, PogoCalc.getSpecies(go.species));
+  const panel = goPanelFor(id);
+  if (panel && message) panel.querySelector('[data-go-cp]').value = go.cp;
+  persist(); refreshGoPanel(item, message || '');
+}
+function ivFromPointer(bar, event) {
+  const rect = bar.getBoundingClientRect();
+  return PogoCalc.clampIv((event.clientX - rect.left) / rect.width * 15);
+}
+function setupGoList() {
+  if (!window.PogoCalc || document.querySelector('#goSpeciesList')) return;
+  const list = document.createElement('datalist'); list.id = 'goSpeciesList';
+  list.innerHTML = PogoCalc.species.map(sp => `<option value="${escapeHtml(sp.label)}">#${sp.dex}</option>`).join('');
+  document.body.append(list);
 }
 function renderWishlist() {
   if (!els.wishlistList) return;
@@ -515,4 +604,67 @@ document.querySelectorAll('[data-search]').forEach(button => button.addEventList
 window.addEventListener('load', () => {
   setTimeout(() => document.querySelector('#splash')?.classList.add('hide'), 2850);
   search(false);
+});
+
+setupGoList();
+els.collectionList.addEventListener('click', event => {
+  const toggle = event.target.closest('[data-go-toggle]');
+  if (toggle) {
+    const id = toggle.dataset.goToggle; const item = findSaved(collection, id); if (!item) return;
+    if (goOpen.has(id)) goOpen.delete(id); else { goOpen.add(id); getGo(item); persist(); }
+    renderCollection();
+    els.collectionList.querySelector(`[data-go-toggle="${CSS.escape(id)}"]`)?.focus();
+    return;
+  }
+  const step = event.target.closest('[data-go-step]');
+  if (step) { goUpdate(step.dataset.goStep, go => { go[step.dataset.stat] = PogoCalc.clampIv(go[step.dataset.stat] + Number(step.dataset.delta)); }); return; }
+  const fill = event.target.closest('[data-go-fill]');
+  if (fill) goUpdate(fill.dataset.goFill, go => { go.cp = goMax(go); });
+});
+els.collectionList.addEventListener('pointerdown', event => {
+  const bar = event.target.closest('[data-go-iv]'); if (!bar) return;
+  event.preventDefault(); bar.setPointerCapture?.(event.pointerId); bar.focus({ preventScroll: true });
+  const apply = ev => { const value = ivFromPointer(bar, ev); goUpdate(bar.dataset.goIv, go => { go[bar.dataset.stat] = value; }); };
+  apply(event);
+  const move = ev => apply(ev);
+  const end = () => { bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', end); bar.removeEventListener('pointercancel', end); };
+  bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+});
+els.collectionList.addEventListener('keydown', event => {
+  const bar = event.target.closest('[data-go-iv]'); if (!bar) return;
+  const keys = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, Home: -15, End: 15, PageUp: 5, PageDown: -5 };
+  if (!(event.key in keys)) return;
+  event.preventDefault();
+  goUpdate(bar.dataset.goIv, go => { go[bar.dataset.stat] = PogoCalc.clampIv(go[bar.dataset.stat] + keys[event.key]); });
+});
+els.collectionList.addEventListener('input', event => {
+  const speciesInput = event.target.closest('[data-go-species]');
+  if (speciesInput) { const sp = PogoCalc.findByLabel(speciesInput.value); if (sp) goUpdate(speciesInput.dataset.goSpecies, go => { go.species = sp.key; }); return; }
+  const cp = event.target.closest('[data-go-cp]');
+  if (cp) {
+    const item = findSaved(collection, cp.dataset.goCp); if (!item) return;
+    const go = getGo(item); const value = cp.value === '' ? null : Math.floor(Number(cp.value));
+    go.cp = Number.isFinite(value) ? value : null;
+    const message = goClamp(go, PogoCalc.getSpecies(go.species));
+    if (message) cp.value = go.cp;
+    persist(); refreshGoPanel(item, message);
+  }
+});
+els.collectionList.addEventListener('change', event => {
+  const cp = event.target.closest('[data-go-cp]');
+  if (cp) {
+    const item = findSaved(collection, cp.dataset.goCp); if (!item) return;
+    const go = getGo(item);
+    if (go.cp !== null && go.cp < 10) { go.cp = 10; cp.value = 10; persist(); refreshGoPanel(item, 'ה־CP הכי נמוך במשחק הוא 10, אז עדכנו ל־10.'); }
+    return;
+  }
+  const level = event.target.closest('[data-go-level]');
+  if (level) { goUpdate(level.dataset.goLevel, go => { go.level = PogoCalc.clampLevel(level.value); }); return; }
+  const speciesInput = event.target.closest('[data-go-species]');
+  if (speciesInput) {
+    const sp = PogoCalc.findByLabel(speciesInput.value);
+    const item = findSaved(collection, speciesInput.dataset.goSpecies); if (!item) return;
+    if (!sp) { const panel = goPanelFor(item.id); goWarn(panel, 'לא מצאנו פוקימון בשם הזה. בחרו שם מהרשימה (באנגלית).'); return; }
+    goUpdate(item.id, go => { go.species = sp.key; });
+  }
 });
